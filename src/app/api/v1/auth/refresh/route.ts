@@ -6,6 +6,8 @@ import {
   signRefreshToken,
   verifyRefreshToken,
 } from '@/lib/auth/jwt'
+import { revalidateExternalUser, revokeUserSessions } from '@/lib/auth/sso-guard'
+import { Role } from '@/generated/prisma'
 
 function isSecure(req: NextRequest): boolean {
   return req.headers.get('x-forwarded-proto') === 'https'
@@ -71,6 +73,25 @@ export async function POST(req: NextRequest) {
       { error: 'User not found or disabled' },
       { status: 401 }
     )
+  }
+
+  // Refresh must revalidate external authorization (bypass the 60s cache).
+  if (user.externalSubject) {
+    const check = await revalidateExternalUser(user, { force: true })
+    if (!check.ok) {
+      await revokeUserSessions(user.id)
+      return NextResponse.json(
+        { error: 'Authorization revoked' },
+        { status: 401 }
+      )
+    }
+    if (check.role && check.role !== user.role) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { role: check.role as Role },
+      })
+      user.role = check.role as Role
+    }
   }
 
   // Token rotation: delete old, create new

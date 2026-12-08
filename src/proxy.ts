@@ -6,11 +6,13 @@ const ISSUER = 'teamclaw'
 
 const PUBLIC_PATHS = [
   '/login',
-  '/register',
+  '/sso/start',
+  '/api/v1/auth/sso',
   '/api/v1/auth/login',
   '/api/v1/auth/register',
   '/api/v1/auth/refresh',
   '/api/v1/internal/',
+  '/api/internal/',
   '/api/health',
   '/_next',
   '/favicon.ico',
@@ -53,9 +55,13 @@ async function extractToken(req: NextRequest): Promise<string | null> {
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
+  const incomingHeaders = new Headers(req.headers)
+  incomingHeaders.delete('x-user-id')
+  incomingHeaders.delete('x-user-role')
+  incomingHeaders.delete('x-user-email')
 
   if (isPublicPath(pathname)) {
-    return NextResponse.next()
+    return NextResponse.next({ request: { headers: incomingHeaders } })
   }
 
   const token = await extractToken(req)
@@ -76,7 +82,12 @@ export async function proxy(req: NextRequest) {
       throw new Error('Invalid token payload')
     }
 
-    const headers = new Headers(req.headers)
+    // Bridge tokens are service-to-service and may only call chat task APIs.
+    if (payload.scope === 'bridge' && !pathname.startsWith('/api/v1/chat/')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const headers = incomingHeaders
     headers.set('x-user-id', payload.userId as string)
     headers.set('x-user-role', payload.role as string)
     if (payload.email) {

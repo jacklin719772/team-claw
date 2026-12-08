@@ -26,16 +26,21 @@ async function getPublicKey(): Promise<CryptoKey> {
   return publicKey
 }
 
-export async function signAccessToken(payload: {
-  userId: string
-  role: string
-}): Promise<string> {
+export async function signAccessToken(
+  payload: {
+    userId: string
+    role: string
+  },
+  options: { expiresIn?: string; scope?: string } = {},
+): Promise<string> {
   const key = await getPrivateKey()
-  return new SignJWT({ userId: payload.userId, role: payload.role })
+  const claims: Record<string, unknown> = { userId: payload.userId, role: payload.role }
+  if (options.scope) claims.scope = options.scope
+  return new SignJWT(claims)
     .setProtectedHeader({ alg: ALG })
     .setIssuer(ISSUER)
     .setIssuedAt()
-    .setExpirationTime(ACCESS_EXPIRY)
+    .setExpirationTime(options.expiresIn || ACCESS_EXPIRY)
     .sign(key)
 }
 
@@ -51,12 +56,16 @@ export async function signRefreshToken(userId: string): Promise<string> {
 
 export async function verifyAccessToken(
   token: string
-): Promise<{ userId: string; role: string } | null> {
+): Promise<{ userId: string; role: string; scope?: string } | null> {
   try {
     const key = await getPublicKey()
     const { payload } = await jwtVerify(token, key, { issuer: ISSUER })
     if (!payload.userId || !payload.role) return null
-    return { userId: payload.userId as string, role: payload.role as string }
+    return {
+      userId: payload.userId as string,
+      role: payload.role as string,
+      scope: typeof payload.scope === 'string' ? payload.scope : undefined,
+    }
   } catch {
     return null
   }

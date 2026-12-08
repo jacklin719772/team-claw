@@ -29,10 +29,13 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/src/generated/prisma ./src/generated/prisma
+# CN networks: keep tsx outside /app/node_modules so dependency reification cannot prune it.
+RUN npm config set registry https://registry.npmmirror.com/ && npm install --prefix /opt/tsx --no-save tsx@4
+ENV PATH="/opt/tsx/node_modules/.bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
 # Reference skills are bind-mounted from host at runtime via docker-compose
 # (./data/skills:/app/data/skills:ro) — seed.ts reads them there.
 
-CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts"]
+CMD ["sh", "-c", "npx prisma migrate deploy && tsx prisma/seed.ts"]
 
 # ── Stage 4: Production runner ─────────────────────────
 FROM node:20-alpine AS runner

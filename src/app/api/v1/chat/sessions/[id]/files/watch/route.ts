@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { resolveRequestUserId } from '@/lib/middleware/auth'
+import { revalidateExternalUser, revokeUserSessions } from '@/lib/auth/sso-guard'
 import { dockerManager } from '@/lib/docker/manager'
 import {
   buildSessionInputPath,
@@ -24,6 +25,18 @@ export async function GET(
   const userId = await resolveRequestUserId(req)
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const authUser = await prisma.user.findUnique({ where: { id: userId } })
+  if (!authUser || authUser.status !== 'ACTIVE') {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  if (authUser.externalSubject) {
+    const check = await revalidateExternalUser(authUser)
+    if (!check.ok) {
+      await revokeUserSessions(userId)
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
   }
 
   // --- Validate session ownership ---

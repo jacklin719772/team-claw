@@ -77,6 +77,8 @@ model User {
   departmentId   String?
   department     Department?   @relation(fields: [departmentId], references: [id])
   status         UserStatus    @default(ACTIVE)
+  externalProvider String?
+  externalSubject  String?
   lastLoginAt    DateTime?
   refreshTokens    RefreshToken[]
   auditLogs        AuditLog[]
@@ -94,12 +96,17 @@ model User {
   regulationTrackers RegulationTracker[]
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
+
+  @@unique([externalProvider, externalSubject])
 }
 
 model Department {
   id              String           @id @default(cuid())
   name            String           @unique
   description     String?
+  externalProvider String?
+  externalTenantId String?
+  externalSubject  String?
   users           User[]
   instanceAccess  InstanceAccess[]
   agentMetas      AgentMeta[]
@@ -107,6 +114,8 @@ model Department {
   knowledgeBases  KnowledgeBase[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
+
+  @@unique([externalProvider, externalSubject])
 }
 
 model SystemConfig {
@@ -185,6 +194,10 @@ model Instance {
   healthData      Json?
   version         String?
 
+  // External owner binding (auto-provisioned per-user agent)
+  ownerExternalProvider String?
+  ownerExternalSubject  String?
+
   // Ownership
   createdById     String
   createdBy       User           @relation("InstanceCreator", fields: [createdById], references: [id])
@@ -197,6 +210,7 @@ model Instance {
   agentMetas        AgentMeta[]
   skillInstallations SkillInstallation[]
 
+  @@unique([ownerExternalProvider, ownerExternalSubject])
   @@index([status])
   @@index([createdById])
 }

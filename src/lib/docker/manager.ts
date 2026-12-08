@@ -77,10 +77,10 @@ export function buildDockerPortBindings(bindings: ContainerCreateOptions['portBi
     const portKey = containerPort.includes('/') ? containerPort : `${containerPort}/tcp`
     const hostBinding =
       typeof binding === 'string'
-        ? { HostPort: binding }
+        ? { HostIp: '127.0.0.1', HostPort: binding }
         : {
             HostPort: binding.hostPort,
-            ...(binding.hostIp ? { HostIp: binding.hostIp } : {}),
+            HostIp: binding.hostIp || '127.0.0.1',
           }
     portBindings[portKey] = [hostBinding]
     exposedPorts[portKey] = {}

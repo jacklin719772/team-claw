@@ -388,8 +388,10 @@ async function createDockerInstance(
       // 2. Mount Docker socket for sandbox container management.
       extraBinds: [
         `${workspaceHostPath}:${workspaceHostPath}`,
-        '/var/run/docker.sock:/var/run/docker.sock',
         buildPiWrapperBind(),
+        ...(process.env.ALLOW_INSTANCE_DOCKER_SOCKET === 'true'
+          ? ['/var/run/docker.sock:/var/run/docker.sock']
+          : []),
       ],
       portBindings: {
         [`${GATEWAY_PORT}`]: String(hostPort),

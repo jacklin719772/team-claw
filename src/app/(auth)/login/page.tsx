@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
@@ -30,6 +30,13 @@ export default function LoginPage() {
   const login = useAuthStore((s) => s.login)
   const [showPassword, setShowPassword] = useState(false)
   const t = useT()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('sso_error')) {
+      toast.error(t('auth.ssoFailed'))
+    }
+  }, [t])
 
   const loginSchema = z.object({
     email: z.email(t('auth.emailInvalid')),
@@ -155,6 +162,19 @@ export default function LoginPage() {
               )}
             </Button>
           </form>
+
+          {/* QRTalkie single sign-on */}
+          <div className="mt-6 space-y-4">
+            <div className="relative text-center">
+              <span className="bg-border absolute inset-x-0 top-1/2 h-px" />
+              <span className="bg-card text-muted-foreground relative z-10 px-3 text-xs">
+                {t('auth.orDivider')}
+              </span>
+            </div>
+            <Button asChild variant="outline" className="w-full" size="lg">
+              <a href="/sso/start?src=console">{t('auth.ssoLogin')}</a>
+            </Button>
+          </div>
 
           {/* Register link */}
           <p className="text-muted-foreground mt-6 text-center text-sm">

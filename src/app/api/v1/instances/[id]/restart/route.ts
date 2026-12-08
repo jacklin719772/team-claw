@@ -39,7 +39,25 @@ export const POST = withAuth(
     // Reconnect to gateway
     try {
       const token = decrypt(instance.gatewayToken)
-      await registry.connect(id, resolveGatewayUrl(instance), token)
+      const gatewayUrl = resolveGatewayUrl(instance)
+      // Container may still be booting: retry the gateway connection instead
+      // of failing on the first ECONNREFUSED.
+      const deadline = Date.now() + 30_000
+      let lastError: unknown = null
+      for (;;) {
+        try {
+          await registry.connect(id, gatewayUrl, token)
+          lastError = null
+          break
+        } catch (err) {
+          lastError = err
+          if (Date.now() >= deadline) break
+          await new Promise((r) => setTimeout(r, 1000))
+        }
+      }
+      if (lastError) {
+        throw lastError
+      }
 
       // Extract version from Docker container OCI labels
       let version: string | undefined

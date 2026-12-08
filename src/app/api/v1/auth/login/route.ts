@@ -112,6 +112,24 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  // SSO-provisioned users must sign in through QRTalkie single sign-on.
+  if (user.externalSubject) {
+    await recordLoginFailure(email)
+    auditLog({
+      userId: user.id,
+      action: 'LOGIN',
+      resource: 'auth',
+      ipAddress: ip,
+      userAgent,
+      result: 'FAILURE',
+      details: { reason: 'SSO user password login blocked' },
+    })
+    return NextResponse.json(
+      { error: 'Invalid email or password' },
+      { status: 401 }
+    )
+  }
+
   // Verify password
   const passwordValid = await verifyPassword(password, user.passwordHash)
   if (!passwordValid) {

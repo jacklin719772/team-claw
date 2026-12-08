@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { prisma } from '@/lib/db'
 import { verifyAccessToken } from '@/lib/auth/jwt'
 import { hasPermission } from '@/lib/auth/permissions'
+import { revalidateExternalUser, revokeUserSessions } from '@/lib/auth/sso-guard'
+import { Role } from '@/generated/prisma'
 import type { AuthUser } from '@/types/auth'
 
 export type RouteParams = Record<string, string | string[]>
@@ -73,11 +75,46 @@ export function withAuth(handler: AuthHandler) {
       return NextResponse.json({ error: '用户不存在或已禁用' }, { status: 401 })
     }
 
+    let effectiveRole: Role = user.role
+    if (user.externalSubject) {
+      const check = await revalidateExternalUser(user)
+      if (!check.ok) {
+        await revokeUserSessions(user.id)
+        const response = NextResponse.json(
+          { error: '授权已失效，请重新登录' },
+          { status: 401 },
+        )
+        const secure = req.headers.get('x-forwarded-proto') === 'https'
+        response.cookies.set('access_token', '', {
+          httpOnly: true,
+          secure,
+          sameSite: 'lax',
+          maxAge: 0,
+          path: '/',
+        })
+        response.cookies.set('refresh_token', '', {
+          httpOnly: true,
+          secure,
+          sameSite: 'lax',
+          maxAge: 0,
+          path: '/api/v1/auth',
+        })
+        return response
+      }
+      if (check.role && check.role !== user.role) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { role: check.role as Role },
+        })
+      }
+      if (check.role) effectiveRole = check.role as Role
+    }
+
     const authUser: AuthUser = {
       id: user.id,
       name: user.name,
       email: user.email,
-      role: user.role, // Always use DB role, never trust header
+      role: effectiveRole, // Latest role from authorization revalidation
       departmentId: user.departmentId,
       departmentName: user.department?.name ?? null,
       avatar: user.avatar,

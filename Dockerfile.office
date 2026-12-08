@@ -1,0 +1,36 @@
+FROM alpine/openclaw:2026.6.6-browser
+
+USER root
+
+# CN network: Aliyun mirrors for Debian apt (no package upgrades, base stays fixed)
+RUN if [ -f /etc/apt/sources.list ]; then \
+      sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list; \
+    fi && \
+    if [ -d /etc/apt/sources.list.d ]; then \
+      sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/* 2>/dev/null || true; \
+    fi
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3-pip \
+      libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-draw \
+      fonts-noto-cjk \
+      poppler-utils \
+      tesseract-ocr tesseract-ocr-chi-sim \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip3 install --break-system-packages --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ \
+      "python-docx==1.2.0" \
+      "openpyxl>=3.1,<4" \
+      "python-pptx>=0.6.23,<2" \
+      "pypdf>=4,<7" \
+      "pandas>=2,<3" \
+      "matplotlib>=3.8,<4" \
+      "pillow>=10,<14"
+
+RUN python3 -c "import docx, openpyxl, pptx, pypdf, pandas, matplotlib, PIL; print('office-python-ok')" && \
+    soffice --version && pdftotext -v 2>&1 | head -1 && \
+    tesseract --list-langs 2>&1 | grep -q chi_sim && echo "tesseract-chi-sim-ok" && \
+    fc-list :lang=zh | wc -l
+
+# Match the base image runtime user (TeamClaw mounts state under /home/node)
+USER node
